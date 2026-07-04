@@ -74,6 +74,9 @@ def parse_args():
     parser.add_argument('--interpolation', type=str, default='Linear',
                       choices=['Linear', 'NearestNeighbor'],
                       help='Interpolation type for warped image')
+    parser.add_argument('--final-affine-format', type=str, default='txt',
+                      choices=['txt', 'mat'],
+                      help='Output format for final affine transform when final stage is Rigid/Affine')
     # extra args
     parser.add_argument('--smooth_warp_sigma', type=float, default=0.25, help='Smoothing sigma for the warp field')
     parser.add_argument('--smooth_grad_sigma', type=float, default=0.5, help='Smoothing sigma for the gradient field')
@@ -366,6 +369,10 @@ Optional Arguments:
 --verbose
     Enable verbose output
 
+--final-affine-format [txt]
+    Output format for final affine transform when final stage is Rigid/Affine.
+    Choices: txt, mat
+
 Deprecated/Unused Options (kept for compatibility):
 -----------------------------------------------
 --use-histogram-matching [0]
@@ -444,13 +451,18 @@ def main():
         logger.setLevel(logging.DEBUG)
 
     # Parse output paths
+    output_spec = args.output.strip()
+    if output_spec.startswith('[') and output_spec.endswith(']'):
+        output_spec = output_spec[1:-1]
     try:
-        output_prefix, warped_image_file = args.output.split(',')
+        output_prefix, warped_image_file = output_spec.split(',')
+        output_prefix = output_prefix.strip()
+        warped_image_file = warped_image_file.strip()
         if not any([warped_image_file.endswith(ext) for ext in PERMITTED_ANTS_WARP_EXT]):
             warped_image_file = output_prefix + "_warped.nii.gz"   # save as nii.gz by default
     except:
         # maybe only prefix was provided
-        output_prefix = args.output
+        output_prefix = output_spec
         warped_image_file = output_prefix + "_warped.nii.gz"
 
     # Load masks if provided
@@ -496,6 +508,7 @@ def main():
     # initialize previous transform
     prev_transform = moments_reg
     prev_transform_type = 'Moments' if moments_reg is not None else None
+    last_linear_reg = None
 
     # Process each transform in sequence
     for i, (transform_str, metric_str, conv_str, shrink_str) in enumerate(zip(args.transform, args.metric, args.convergence, args.shrink_factors)):
@@ -576,6 +589,8 @@ def main():
         del prev_transform
         prev_transform = reg
         prev_transform_type = transform_type
+        if transform_type in ['Rigid', 'Affine']:
+            last_linear_reg = reg
 
         # # Save results
         # output_dir = Path(output_prefix).parent
@@ -615,9 +630,28 @@ def main():
     logger.info(f"Saved warped image to {warped_image_file}")
     # save transform
     if transform_type in ['Rigid', 'Affine']:
-        transform_file = f"{output_prefix}0GenericAffine.txt"
+        transform_file = f"{output_prefix}0GenericAffine.{args.final_affine_format}"
+        # Always write canonical .mat affine for downstream ANTs compatibility.
+        canonical_mat = f"{output_prefix}0GenericAffine.mat"
+        if transform_file != canonical_mat:
+            reg.save_as_ants_transforms(str(canonical_mat))
+            logger.info(f"Saved transform to {canonical_mat}")
     else:
+        if args.final_affine_format == 'mat':
+            logger.info(
+                "final-affine-format=mat requested, but final transform is deformable "
+                f"({transform_type}); saving warp field only"
+            )
         transform_file = f"{output_prefix}0Warp.nii.gz"
+        # For deformable finals, also persist the last linear stage as canonical affine .mat.
+        if last_linear_reg is not None:
+            canonical_mat = f"{output_prefix}0GenericAffine.mat"
+            last_linear_reg.save_as_ants_transforms(str(canonical_mat))
+            logger.info(f"Saved transform to {canonical_mat}")
+        else:
+            logger.warning(
+                "No linear (Rigid/Affine) stage found; cannot save canonical 0GenericAffine.mat"
+            )
     Path(transform_file).parent.mkdir(parents=True, exist_ok=True)
     reg.save_as_ants_transforms(str(transform_file))
     logger.info(f"Saved transform to {transform_file}")
