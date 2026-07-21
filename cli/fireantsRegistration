@@ -414,6 +414,18 @@ Notes:
 
 def main():
     args = parse_args()
+
+    # Limit CUDA memory usage if using a CUDA device
+    if 'cuda' in args.device:
+        device_id = 0
+        if ':' in args.device:
+            try:
+                device_id = int(args.device.split(':')[1])
+            except ValueError:
+                pass
+        torch.cuda.set_per_process_memory_fraction(0.9, device_id)
+        logger.info(f"Limiting CUDA memory to 90% on device {device_id}")
+
     # check if all the append args are the same length
     len_transform = len(args.transform)
     len_metric = len(args.metric)
