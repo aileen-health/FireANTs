@@ -25,6 +25,7 @@ from fireants.utils.globals import PERMITTED_ANTS_TXT_EXT, PERMITTED_ANTS_MAT_EX
 from torch.optim import SGD, Adam
 from torch.nn import functional as F
 from tqdm import tqdm
+import sys
 import numpy as np
 from fireants.losses.cc import gaussian_1d, separable_filtering
 from fireants.utils.imageutils import downsample
@@ -331,7 +332,7 @@ class RigidRegistration(AbstractRegistration):
 
             # print(fixed_image_down.min(), fixed_image_down.max())
             # this is in physical space
-            pbar = tqdm(range(iters)) if self.progress_bar else range(iters)
+            pbar = tqdm(range(iters), file=sys.stdout) if self.progress_bar else range(iters)
             for i in pbar:
                 self.optimizer.zero_grad()
                 rigid_matrix = self.get_rigid_matrix()

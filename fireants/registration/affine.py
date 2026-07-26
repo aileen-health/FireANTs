@@ -22,6 +22,7 @@ from torch.optim import SGD, Adam
 from torch.nn import functional as F
 from fireants.utils.globals import MIN_IMG_SIZE
 from tqdm import tqdm
+import sys
 import numpy as np
 from fireants.losses.cc import gaussian_1d, separable_filtering
 from fireants.utils.imageutils import downsample
@@ -285,7 +286,7 @@ class AffineRegistration(AbstractRegistration):
                 moving_image_blur = moving_arrays
 
             # this is in physical space
-            pbar = tqdm(range(iters)) if verbose else range(iters)
+            pbar = tqdm(range(iters), file=sys.stdout) if verbose else range(iters)
             torch.cuda.empty_cache()
             for i in pbar:
                 self.optimizer.zero_grad()

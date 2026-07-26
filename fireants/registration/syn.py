@@ -14,6 +14,7 @@
 
 
 from tqdm import tqdm
+import sys
 import numpy as np
 from typing import List, Optional, Union, Callable
 import torch
@@ -286,7 +287,7 @@ class SyNRegistration(AbstractRegistration, DeformableMixin):
             # Get coordinates to transform
             # fixed_image_affinecoords = F.affine_grid(affine_map_init, fixed_image_down.shape, align_corners=True)
             #### Optimize
-            pbar = tqdm(range(iters)) if self.progress_bar else range(iters)
+            pbar = tqdm(range(iters), file=sys.stdout) if self.progress_bar else range(iters)
             if self.reduction == 'mean':
                 scale_factor = 1
             else:

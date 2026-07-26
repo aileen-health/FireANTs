@@ -22,6 +22,7 @@ import numpy as np
 import torch
 from torch import nn
 from tqdm import tqdm
+import sys
 
 
 from fireants.io.image import BatchedImages, FakeBatchedImages
@@ -258,7 +259,7 @@ class Subspace2DAffineRegistration(AbstractRegistration):
             raise ValueError(f"Unknown orientation '{orientation}', expected 'rot', 'antirot', or 'both'.")
 
         for ori in oris:
-            for deg in tqdm(range(0, 360, degrees), desc="Rotation Search"):
+            for deg in tqdm(range(0, 360, degrees), desc="Rotation Search", file=sys.stdout):
                 R = _rot(math.radians(deg)) @ ori
                 p2 = R @ points2
                 dist = cls._robust_chamfer_dist(points1, p2)

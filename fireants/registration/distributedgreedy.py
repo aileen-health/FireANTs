@@ -20,6 +20,7 @@ from torch.nn import functional as F
 import numpy as np
 from typing import List, Optional, Union, Callable
 from tqdm import tqdm
+import sys
 import SimpleITK as sitk
 import fireants_fused_ops as ffo  # required
 
@@ -339,7 +340,7 @@ class DistributedGreedyRegistration(AbstractRegistration, DeformableMixin):
             # print(f"rank={self.rank}, fixed_image_down.device={fixed_image_down.device}")
 
             # Get coordinates to transform
-            pbar = tqdm(range(iters)) if self.progress_bar else range(iters)
+            pbar = tqdm(range(iters), file=sys.stdout) if self.progress_bar else range(iters)
             # reduce 
             if self.reduction == 'mean':
                 scale_factor = 1

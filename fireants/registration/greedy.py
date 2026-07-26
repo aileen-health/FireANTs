@@ -20,6 +20,7 @@ from torch.nn import functional as F
 import numpy as np
 from typing import List, Optional, Union, Callable
 from tqdm import tqdm
+import sys
 import SimpleITK as sitk
 
 from fireants.utils.globals import MIN_IMG_SIZE
@@ -320,7 +321,7 @@ class GreedyRegistration(AbstractRegistration, DeformableMixin):
             self.warp.set_size(size_down)
             # Get coordinates to transform
             # fixed_image_affinecoords = F.affine_grid(affine_map_init, fixed_image_down.shape, align_corners=True)
-            pbar = tqdm(range(iters)) if self.progress_bar else range(iters)
+            pbar = tqdm(range(iters), file=sys.stdout) if self.progress_bar else range(iters)
             # reduce
             if self.reduction == 'mean':
                 scale_factor = 1
