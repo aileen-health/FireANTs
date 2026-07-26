@@ -16,6 +16,7 @@ from fireants.registration.affine import AffineRegistration
 from fireants.registration.moments import MomentsRegistration
 from fireants.registration.greedy import GreedyRegistration
 from fireants.registration.syn import SyNRegistration
+from fireants.utils.util import load_itk_affine, LoadedAffineTransform
 
 # Set up logging
 logging.basicConfig(level=logging.INFO)
@@ -55,7 +56,7 @@ def parse_args():
     parser.add_argument('--winsorize-image-intensities', type=str, default=None,
                       help='Winsorize image intensities [lower,upper]')
     parser.add_argument('--initial-moving-transform', type=str,
-                      help='Initial transform [fixed,moving,type] or transform file')
+                      help='Initial transform [fixed,moving,type] or path to an ITK affine transform file (.mat/.txt)')
     # these are all the rigid/affine/deformable params
     parser.add_argument('--transform', type=str, action='append', required=True,
                       help='Transform type and parameters [type,params]. Can be specified multiple times.')
@@ -478,36 +479,47 @@ def main():
 
     # Find an initial transform if provided
     moments_reg = None
+    loaded_affine_reg = None
     if args.initial_moving_transform:
-        fixed_image, moving_image, transform_type = args.initial_moving_transform.replace("[", "").replace("]", "").split(',')
-        fixed_image = load_image(fixed_image, device=args.device)
-        moving_image = load_image(moving_image, device=args.device)
-        fixed_image, moving_image = preprocess_images(fixed_image, moving_image, args.normalize_image_intensities, args.winsorize_image_intensities)
-        # apply masks if provided
-        if fixed_mask is not None:
-            fixed_image.array = fixed_image.array * fixed_mask.array
-            moving_image.array = moving_image.array * moving_mask.array
-        # initialize the batch
-        fixed_batch = BatchedImages([fixed_image])
-        moving_batch = BatchedImages([moving_image])
-        # initialize the transform type
-        moments, ori = parse_moment_transform(transform_type)
-        # run moment matching
-        moments_reg = MomentsRegistration(
-            scale=1,
-            fixed_images=fixed_batch,
-            moving_images=moving_batch,
-            moments=moments,
-            orientation=ori
-        )
-        moments_reg.optimize()
-        # if no other transforms are provided, this is the final transform, save
-        del fixed_batch, moving_batch
-        del fixed_image, moving_image
+        init_val = args.initial_moving_transform.replace("[", "").replace("]", "").strip()
+        if Path(init_val).exists() and Path(init_val).is_file():
+            affine_matrix = load_itk_affine(init_val).to(args.device)
+            loaded_affine_reg = LoadedAffineTransform(affine_matrix)
+            logger.info(f"Loaded initial affine transform from {init_val}")
+        else:
+            fixed_image, moving_image, transform_type = init_val.split(',')
+            fixed_image = load_image(fixed_image, device=args.device)
+            moving_image = load_image(moving_image, device=args.device)
+            fixed_image, moving_image = preprocess_images(fixed_image, moving_image, args.normalize_image_intensities, args.winsorize_image_intensities)
+            # apply masks if provided
+            if fixed_mask is not None:
+                fixed_image.array = fixed_image.array * fixed_mask.array
+                moving_image.array = moving_image.array * fixed_mask.array
+            # initialize the batch
+            fixed_batch = BatchedImages([fixed_image])
+            moving_batch = BatchedImages([moving_image])
+            # initialize the transform type
+            moments, ori = parse_moment_transform(transform_type)
+            # run moment matching
+            moments_reg = MomentsRegistration(
+                scale=1,
+                fixed_images=fixed_batch,
+                moving_images=moving_batch,
+                moments=moments,
+                orientation=ori
+            )
+            moments_reg.optimize()
+            # if no other transforms are provided, this is the final transform, save
+            del fixed_batch, moving_batch
+            del fixed_image, moving_image
 
     # initialize previous transform
-    prev_transform = moments_reg
-    prev_transform_type = 'Moments' if moments_reg is not None else None
+    if loaded_affine_reg is not None:
+        prev_transform = loaded_affine_reg
+        prev_transform_type = 'Affine'
+    else:
+        prev_transform = moments_reg
+        prev_transform_type = 'Moments' if moments_reg is not None else None
     last_linear_reg = None
 
     # Process each transform in sequence

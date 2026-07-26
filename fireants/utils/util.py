@@ -222,6 +222,46 @@ def save_itk_affine(filename, param_dict):
         transform.SetFixedParameters(param_dict["fixed"].flatten().astype(np.float64))
     sitk.WriteTransform(transform, filename)
 
+
+def load_itk_affine(filename: str) -> torch.Tensor:
+    '''
+    Load an ITK affine transform file (.mat or .txt) and return a
+    FireANTs-compatible affine matrix of shape [1, D, D+1] in y = Ax + t form.
+
+    ITK AffineTransform stores the transform as y = A*(x - c) + t + c where c
+    is the center (FixedParameters). FireANTs uses an uncentered y = A*x + t
+    convention, so we convert the translation to account for the center.
+    '''
+    transform = sitk.ReadTransform(filename)
+    dims = transform.GetDimension()
+    A = np.array(transform.GetMatrix()).reshape(dims, dims)
+    t = np.array(transform.GetTranslation())
+    center = np.array(transform.GetFixedParameters()[:dims])
+    # Convert centered ITK convention to uncentered y = A*x + t.
+    t_uncentered = t + center - A @ center
+    affine = np.zeros((dims, dims + 1), dtype=np.float32)
+    affine[:dims, :dims] = A
+    affine[:dims, dims] = t_uncentered
+    return torch.from_numpy(affine).float().unsqueeze(0)
+
+
+class LoadedAffineTransform:
+    '''Lightweight wrapper around an externally loaded affine matrix so it can
+    initialize FireANTs registration stages (e.g. SyN) via prepare_prev_transform.'''
+    def __init__(self, affine: torch.Tensor):
+        self.affine = affine
+        self.dims = affine.shape[1]
+
+    def get_affine_matrix(self, homogenous: bool = False):
+        if homogenous:
+            row = torch.zeros(
+                (self.affine.shape[0], 1, self.dims + 1),
+                device=self.affine.device, dtype=self.affine.dtype,
+            )
+            row[:, 0, -1] = 1.0
+            return torch.cat([self.affine, row], dim=1)
+        return self.affine
+
 def savetxt(filename: str, A: torch.Tensor, t: torch.Tensor):
     '''
     Save the transform matrix and translation vector to a text file
@@ -236,7 +276,7 @@ def savetxt(filename: str, A: torch.Tensor, t: torch.Tensor):
 
 # def compose_warp(warp1: torch.Tensor, warp2: torch.Tensor, grid: torch.Tensor):
 def compose_warp(warp1: torch.Tensor, warp2: torch.Tensor, affine: Optional[torch.Tensor] = None):
-    '''
+    r'''
     warp1 and warp2 are displacement maps u(x) and v(x) of size [N, H, W, D, dims]
 
     phi1(x) = x + u(x)
