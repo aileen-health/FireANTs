@@ -51,5 +51,4 @@ setup(
         )
     ],
     cmdclass={'build_ext': cpp_extension.BuildExtension},
-    install_requires=['torch>=2.3.0'],
 )
